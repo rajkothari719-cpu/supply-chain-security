@@ -1,0 +1,150 @@
+import json 
+import mysql.connector  
+from RSA import gen_keys, encrypt_text, decrypt_text 
+
+#Database Connection 
+def database_connection(): 
+    try: 
+        connection=mysql.connector.connect( 
+            host="localhost", 
+            user="root", 
+            password="12345", 
+            database="Supply-Chain" 
+        )  
+        print("Connection Successful") 
+        return connection
+    except: 
+        print("Connection not Successful") 
+        return None 
+#Function to get tables 
+def get_tables(connection): 
+    cursor=connection.cursor() 
+    cursor.execute("SHOW TABLES")
+    tables=[r[0].lower for r in cursor.fetchall()] 
+    cursor.close() 
+    return tables
+#Function to get the table's columns 
+def get_columns(connection,tables): 
+    cursor=connection.cursor() 
+    #safe_table=tables.replace("`","``")
+    cursor.execute(f"DESCRIBE `{tables}`") 
+    columns=[c[0].lower for c in cursor.fetchall()] 
+    cursor.close() 
+    return columns 
+#Function to verify the correct data 
+def get_data(columns): 
+    column_set=set(columns) 
+    freight_columns={'freight_ids','Cost','Distance','Weight'} 
+    if freight_columns.issubset(column_set): 
+        return 'freight' 
+    else: 
+        return 'unknown' 
+#Function to fetch the data from the table 
+def fetch_data_table(connection,tables): 
+    cursor=connection.cursor(dictionary=True)
+    cursor.execute(f"SELECT * from `{tables}`") 
+    data=cursor.fetchall() 
+    cursor.close() 
+    return data
+#Function to create the secure table 
+def create_secure_table(connection): 
+    cursor=connection.cursor() 
+    query="""CREATE TABLE IF NOT EXISTS SecureShipmentDocuments
+             (  
+             document_id INT AUTO_INCREMENT PRIMARY KEY, 
+             shipment_id INT NOT NULL, 
+             ciphertext LONGTEXT NOT NULL, 
+             Created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+             )"""  
+    cursor.execute(query) 
+    connection.commit() 
+    cursor.close() 
+#Function to encrypt and store the encrypted table data  
+def encrypt_table(connection,shipment,public_key): 
+    cursor=connection.cursor() 
+    plaintext=json.dumps(shipment,ascii=True,default=str) 
+    encrypt_numbers=encrypt_text(public_key,plaintext) 
+    cipher=json.dumps(encrypt_numbers) 
+    query="""INSERT INTO SecureShipmentDocuments(shipment_ids,ciphertext)
+                      VALUES(%s,%s)""" 
+    cursor.execute(query,(shipment['shipment_ids'],cipher))
+    document_id=cursor.lastrowid 
+    connection.commit() 
+    cursor.close() 
+    return document_id 
+#Function to retrieve and decrypt the document 
+def retrieve_decrypt(connection,private_key,document_id): 
+    cursor=connection.cursor() 
+    query="""SELECT shipment_ids,ciphertext 
+             FROM SecureShipmentDocumnets 
+             WHERE document_id=%s""" 
+    cursor.execute(query,(document_id,)) 
+    record=cursor.fetchone() 
+    cursor.close() 
+    if record is None: 
+        print("Record not found") 
+        return None 
+    shipment_id,cipher=record 
+    ciphertext=json.loads(cipher) 
+    text=decrypt_text(private_key,ciphertext) 
+    shipment_data=json.loads(text) 
+    print("Retrieved shipment_id: ",shipment_id) 
+    return shipment_data 
+#Main Program 
+def main(): 
+    print("="*60) 
+    print("Shipment RSA Encryption") 
+    print("="*60) 
+    connection=database_connection() 
+    if connection is None: 
+        return 
+    try: 
+        public_key,private_key=gen_keys(61,53) 
+        if public_key or private_key is None: 
+            print("Please check the key values") 
+            return
+        create_secure_table(connection) 
+        tables=get_tables(connection) 
+        if len(tables)==0: 
+            print("No tables found") 
+            return 
+        processed_count=0 
+        for table in tables: 
+            print("Proccessing Table: ") 
+            columns = get_columns(connection,table) 
+            data_type=get_data(columns)
+            if data_type!="freight": 
+                print("The proccessed table does not have the required columns therefore skipping")
+                continue 
+            data=fetch_data_table 
+            if len(data)==0: 
+                print("No data found") 
+                continue 
+            for shipment in data: 
+                print("\nOrignal Shipment Data:") 
+                print(json.dumps(shipment,indent=4,defult=str)) 
+                document_id=encrypt_table(connection,shipment,public_key) 
+                print("Encrypted Document ID: ",document_id) 
+                decrypted_shipment=retrieve_decrypt(connection,private_key,document_id) 
+                orignal_normalised=json.dumps(shipment,ensure_ascii=True,default=str)  
+                if decrypted_shipment==orignal_normalised: 
+                    print("Round Trip Successful") 
+                else: 
+                    print("Document is tampered with please check") 
+                processed_count+=1 
+        print("Total Shipment Proccessed: ",processed_count) 
+    except (ValueError,TypeError,json.JSONDecodeError) as error: 
+        connection.rollback() 
+        print("Processing Error: ", error) 
+    except mysql.connector.Error as error: 
+        connection.rollback() 
+        print("SQL Operation Error: ",error) 
+    finally: 
+        connection.close() 
+        print("="*60) 
+        print("RSA Analysis Complete") 
+        print("="*60) 
+if __name__ == "__main__": 
+    main() 
+
+
