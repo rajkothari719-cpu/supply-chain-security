@@ -364,6 +364,13 @@ export default function App() {
       });
       const data = await res.json();
       setEdgeCheckResult(data.tested_edge);
+      if (data.tested_edge?.valid_downstream) {
+        setCoveringEdges((prev) =>
+          prev.some((edge) => edge.from === edgeCheck.from_node && edge.to === edgeCheck.to_node)
+            ? prev
+            : [...prev, { from: edgeCheck.from_node, to: edgeCheck.to_node }]
+        );
+      }
       addLog(`Poset check ${edgeCheck.from_node} -> ${edgeCheck.to_node}: ${data.tested_edge.valid_downstream ? "VALID" : "BLOCKED"}`);
     } catch {
       const u = hasseNodes.find((n) => n.id === edgeCheck.from_node);
@@ -375,6 +382,13 @@ export default function App() {
         valid_downstream: Boolean(valid),
         violation: valid ? null : "Reverse-Tier / Antisymmetry Violation detected.",
       });
+      if (valid) {
+        setCoveringEdges((prev) =>
+          prev.some((edge) => edge.from === edgeCheck.from_node && edge.to === edgeCheck.to_node)
+            ? prev
+            : [...prev, { from: edgeCheck.from_node, to: edgeCheck.to_node }]
+        );
+      }
     }
   }
 
@@ -1006,10 +1020,19 @@ export default function App() {
               </div>
 
               <svg viewBox="0 0 760 340" className="w-full h-72 bg-slate-50/70 rounded-xl border border-slate-200/80">
+                <defs>
+                  <marker id="arrow-valid" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#10B981" />
+                  </marker>
+                  <marker id="arrow-invalid" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#EF4444" />
+                  </marker>
+                </defs>
                 {coveringEdges.map((edge, i) => {
                   const u = nodeMap[edge.from];
                   const v = nodeMap[edge.to];
                   if (!u || !v) return null;
+                  const isSelected = edge.from === edgeCheck.from_node && edge.to === edgeCheck.to_node;
                   return (
                     <line
                       key={i}
@@ -1017,13 +1040,37 @@ export default function App() {
                       y1={u.y}
                       x2={v.x}
                       y2={v.y}
-                      stroke="#94A3B8"
-                      strokeWidth="1.75"
+                      stroke={isSelected ? "#10B981" : "#94A3B8"}
+                      strokeWidth={isSelected ? "2.75" : "1.75"}
                     />
                   );
                 })}
+                {(() => {
+                  const u = nodeMap[edgeCheck.from_node];
+                  const v = nodeMap[edgeCheck.to_node];
+                  if (!u || !v) return null;
+                  const isValid =
+                    edgeCheckResult &&
+                    edgeCheckResult.from === edgeCheck.from_node &&
+                    edgeCheckResult.to === edgeCheck.to_node
+                      ? edgeCheckResult.valid_downstream
+                      : u.tier < v.tier;
+                  return (
+                    <line
+                      x1={u.x}
+                      y1={u.y}
+                      x2={v.x}
+                      y2={v.y}
+                      stroke={isValid ? "#10B981" : "#EF4444"}
+                      strokeWidth="2.75"
+                      strokeDasharray={isValid ? undefined : "6 4"}
+                      markerEnd={isValid ? "url(#arrow-valid)" : "url(#arrow-invalid)"}
+                    />
+                  );
+                })()}
                 {hasseNodes.map((n) => {
                   const style = tierColors[n.tier % tierColors.length];
+                  const isEndpoint = n.id === edgeCheck.from_node || n.id === edgeCheck.to_node;
                   return (
                     <g key={n.id}>
                       <rect
@@ -1033,8 +1080,8 @@ export default function App() {
                         height="36"
                         rx="18"
                         fill={style.fill}
-                        stroke={style.stroke}
-                        strokeWidth="1.75"
+                        stroke={isEndpoint ? "#4F46E5" : style.stroke}
+                        strokeWidth={isEndpoint ? "2.75" : "1.75"}
                       />
                       <text
                         x={n.x}
