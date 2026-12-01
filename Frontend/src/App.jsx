@@ -102,6 +102,20 @@ export default function App() {
   ]);
   const [edgeCheck, setEdgeCheck] = useState({ from_node: "M1", to_node: "D1" });
   const [edgeCheckResult, setEdgeCheckResult] = useState(null);
+  const [posetAnalysis, setPosetAnalysis] = useState({
+    poset_verified: true,
+    properties: {
+      reflexive: false,
+      irreflexive: true,
+      symmetric: false,
+      antisymmetric: true,
+      transitive: false,
+    },
+    minimal_elements: ["M1", "M2"],
+    maximal_elements: ["R1"],
+    longest_chain: ["M1", "D1", "W1", "R1"],
+    redundant_transitive_edges: [["M1", "W1"]],
+  });
 
   // Module 3: Batch Integrity (Combinatorics & Checksum)
   const [selectionSize, setSelectionSize] = useState(2);
@@ -264,6 +278,7 @@ export default function App() {
         const h = await hasseRes.json();
         if (h.nodes?.length) setHasseNodes(h.nodes);
         if (h.covering_relations?.length) setCoveringEdges(h.covering_relations);
+        if (h.poset_analysis) setPosetAnalysis(h.poset_analysis);
       }
       if (trustRes.ok) {
         const t = await trustRes.json();
@@ -1153,6 +1168,55 @@ export default function App() {
                   {edgeCheckResult.valid_downstream
                     ? `Valid Downstream Flow: ${edgeCheckResult.from} → ${edgeCheckResult.to} preserves hierarchy order.`
                     : edgeCheckResult.violation}
+                </div>
+              )}
+
+              {posetAnalysis && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
+                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1.5">
+                    <p className="font-semibold text-slate-700">Poset Axioms &amp; Status</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          posetAnalysis.poset_verified
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-rose-50 text-rose-700"
+                        }`}
+                      >
+                        {posetAnalysis.poset_verified ? "Valid Poset (DAG)" : "Cycle Detected"}
+                      </span>
+                      {Object.entries(posetAnalysis.properties || {}).map(([key, val]) => (
+                        <span
+                          key={key}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            val ? "bg-indigo-50 text-indigo-700" : "bg-slate-200/70 text-slate-500"
+                          }`}
+                        >
+                          {key}: {val ? "True" : "False"}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1 text-[11px] text-slate-600">
+                    <p>
+                      <span className="font-semibold text-slate-700">Minimal (Origin):</span>{" "}
+                      {(posetAnalysis.minimal_elements || []).join(", ") || "None"}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-700">Maximal (Retail):</span>{" "}
+                      {(posetAnalysis.maximal_elements || []).join(", ") || "None"}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-700">Longest Chain:</span>{" "}
+                      {(posetAnalysis.longest_chain || []).join(" → ") || "N/A"}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-700">Stripped Redundant:</span>{" "}
+                      {(posetAnalysis.redundant_transitive_edges || []).length > 0
+                        ? posetAnalysis.redundant_transitive_edges.map(([u, v]) => `${u}→${v}`).join(", ")
+                        : "None"}
+                    </p>
+                  </div>
                 </div>
               )}
             </>

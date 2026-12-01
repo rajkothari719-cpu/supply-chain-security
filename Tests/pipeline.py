@@ -255,15 +255,32 @@ def audit_compliance():
 # -------------------------------------------------------------------------
 # 2. SUPPLY CHAIN PROVENANCE (POSET & HASSE DIAGRAM)
 # -------------------------------------------------------------------------
-def analyze_relation_poset(edges: List[Tuple[str, str]]) -> Dict[str, Any]:
+def evaluate_relation_properties(elements: Set[str], edges: List[Tuple[str, str]]) -> Dict[str, bool]:
+    pair_set = set(edges)
+    succ: Dict[str, Set[str]] = {e: set() for e in elements}
+    for u, v in pair_set:
+        if u in succ:
+            succ[u].add(v)
+
+    return {
+        "reflexive": all(a in succ[a] for a in elements),
+        "irreflexive": all(a not in succ[a] for a in elements),
+        "symmetric": all(a in succ.get(b, set()) for a, b in pair_set if a != b),
+        "antisymmetric": all(a not in succ.get(b, set()) for a, b in pair_set if a != b),
+        "transitive": all(c in succ[a] for a in elements for b in succ[a] for c in succ.get(b, set())),
+    }
+
+
+def analyze_relation_poset(
+    edges: List[Tuple[str, str]],
+    node_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     graph = nx.DiGraph()
+    if node_ids:
+        graph.add_nodes_from(node_ids)
     graph.add_edges_from(edges)
     elements = set(graph.nodes)
-    pair_set = set(edges)
-
-    succ: Dict[str, set] = {e: set() for e in elements}
-    for u, v in pair_set:
-        succ[u].add(v)
+    props = evaluate_relation_properties(elements, edges)
 
     cycles = [sorted(list(c)) for c in nx.strongly_connected_components(graph) if len(c) > 1]
     closure_is_poset = len(cycles) == 0
@@ -274,26 +291,38 @@ def analyze_relation_poset(edges: List[Tuple[str, str]]) -> Dict[str, Any]:
     if closure_is_poset and dag.number_of_nodes() > 0:
         hasse = nx.transitive_reduction(dag)
         covering_edges = sorted(list(hasse.edges()))
+        redundant_edges = sorted([list(e) for e in dag.edges() if not hasse.has_edge(*e)])
         minimal = sorted([n for n in hasse.nodes() if hasse.in_degree(n) == 0])
         maximal = sorted([n for n in hasse.nodes() if hasse.out_degree(n) == 0])
+        longest_chain = list(nx.dag_longest_path(hasse))
     else:
         covering_edges = sorted(list(dag.edges()))
-        minimal, maximal = [], []
+        redundant_edges = []
+        minimal, maximal, longest_chain = [], [], []
 
     return {
+        "total_elements": len(elements),
+        "raw_edge_count": len(edges),
+        "properties": props,
         "poset_verified": closure_is_poset,
         "cycles_detected": cycles,
         "covering_edges": covering_edges,
+        "redundant_transitive_edges": redundant_edges,
         "minimal_elements": minimal,
         "maximal_elements": maximal,
+        "longest_chain": longest_chain,
     }
 
 
 @app.route("/api/relations/hasse-live", methods=["GET"])
 def get_hasse_live_data():
     suppliers_df, routes_df, source = load_supplier_nodes_and_edges()
-    raw_edges = [(str(r.start_node), str(r.end_node)) for r in routes_df.itertuples(index=False)]
-    poset_info = analyze_relation_poset(raw_edges)
+    node_ids = [str(r.supplier_id) for r in suppliers_df.itertuples(index=False)]
+    raw_edges = [
+        (str(r.start_node), str(r.end_node))
+        for r in routes_df.dropna(subset=["start_node", "end_node"]).itertuples(index=False)
+    ]
+    poset_info = analyze_relation_poset(raw_edges, node_ids=node_ids)
 
     tier_buckets: Dict[int, List[Any]] = {}
     for row in suppliers_df.itertuples(index=False):
