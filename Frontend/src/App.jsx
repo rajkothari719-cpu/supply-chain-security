@@ -183,9 +183,25 @@ export default function App() {
   });
 
   // Module 7: Telemetry Stream Optimizer (Huffman)
+  const [telemetryFields, setTelemetryFields] = useState({
+    temp: "4.2",
+    hum: "62",
+    vib: "0.02",
+    gps: "18.52N,73.85E",
+    status: "OK",
+  });
   const [telemetryPayload, setTelemetryPayload] = useState(
     "TEMP:4.2|HUM:62|VIB:0.02|GPS:18.52N,73.85E|STATUS:OK"
   );
+  const updateTelemetryField = (key, value) => {
+    setTelemetryFields((prev) => {
+      const next = { ...prev, [key]: value };
+      setTelemetryPayload(
+        `TEMP:${next.temp}|HUM:${next.hum}|VIB:${next.vib}|GPS:${next.gps}|STATUS:${next.status}`
+      );
+      return next;
+    });
+  };
   const [huffmanReport, setHuffmanReport] = useState({
     original_size_bits: 416,
     compressed_size_bits: 194,
@@ -1465,12 +1481,68 @@ export default function App() {
               </div>
 
               <form onSubmit={runTelemetryCompression} className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                <label className="block text-[11px] font-semibold text-slate-600">Raw Sensor Packet</label>
-                <input
-                  value={telemetryPayload}
-                  onChange={(e) => setTelemetryPayload(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Temperature (TEMP)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={telemetryFields.temp}
+                      onChange={(e) => updateTelemetryField("temp", e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Humidity % (HUM)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      value={telemetryFields.hum}
+                      onChange={(e) => updateTelemetryField("hum", e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vibration (VIB)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={telemetryFields.vib}
+                      onChange={(e) => updateTelemetryField("vib", e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">GPS Coordinates (GPS)</label>
+                    <input
+                      type="text"
+                      value={telemetryFields.gps}
+                      onChange={(e) => updateTelemetryField("gps", e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status (STATUS)</label>
+                    <select
+                      value={telemetryFields.status}
+                      onChange={(e) => updateTelemetryField("status", e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono"
+                    >
+                      <option value="OK">OK</option>
+                      <option value="ALERT">ALERT</option>
+                      <option value="COLD_LOCK">COLD_LOCK</option>
+                      <option value="TAMPER">TAMPER</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Generated Sensor Packet</label>
+                  <input
+                    value={telemetryPayload}
+                    onChange={(e) => setTelemetryPayload(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-700"
+                  />
+                </div>
                 <button
                   type="submit"
                   className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
